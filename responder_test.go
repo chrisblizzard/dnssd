@@ -35,21 +35,37 @@ func TestRemove(t *testing.T) {
 	}
 }
 
+// loopbackInterface returns the host's loopback interface, whatever its name.
+func loopbackInterface(t *testing.T) *net.Interface {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range ifaces {
+		if ifaces[i].Flags&net.FlagLoopback != 0 {
+			return &ifaces[i]
+		}
+	}
+	t.Fatal("can not find the local interface")
+	return nil
+}
+
 func TestRegisterServiceWithExplicitIP(t *testing.T) {
+	testIface = loopbackInterface(t)
 	cfg := Config{
 		Host:   "Computer",
 		Name:   "Test",
 		Type:   "_asdf._tcp",
 		Domain: "local",
 		Port:   12345,
-		Ifaces: []string{"lo0"},
+		Ifaces: []string{testIface.Name},
 	}
 	sv, err := NewService(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sv.ifaceIPs = map[string][]net.IP{
-		"lo0": []net.IP{net.IP{192, 168, 0, 123}},
+		testIface.Name: []net.IP{net.IP{192, 168, 0, 123}},
 	}
 
 	conn := newTestConn()
@@ -83,7 +99,7 @@ func TestRegisterServiceWithExplicitIP(t *testing.T) {
 			t.Fatalf("%v != %v", is, want)
 		}
 
-		ips := srv.IPsAtInterface(&net.Interface{Name: "lo0"})
+		ips := srv.IPsAtInterface(testIface)
 		if is, want := len(ips), 1; is != want {
 			t.Fatalf("%v != %v", is, want)
 		}
